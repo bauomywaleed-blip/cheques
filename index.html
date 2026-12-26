@@ -18,7 +18,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{border-bottom:1px
 p{font-size:13px;margin:8px 0 0}
 @media print{body{background:#fff}header,main>section:not(#preview),#preview>:not(.wrap){display:none!important}
 main{display:block;padding:0;max-width:none}section{padding:0;border-radius:0}.wrap{overflow:visible}
-#cheque{border:0;background:none!important;margin:0;left:var(--ox);top:var(--oy)}}
+#cheque{zoom:1!important;border:0;background:none!important;margin:0;left:var(--ox);top:var(--oy)}}
 [hidden]{display:none!important}#login{max-width:320px;margin:12vh auto;display:grid;gap:10px}
 #out{float:left;background:#fff;color:#14564a;padding:4px 12px;font-size:13px}@media print{#login{display:none!important}}
 </style>
@@ -102,20 +102,26 @@ const base=()=>({name:'قالب 1',w:170,h:80,font:12,ox:0,oy:0,pos:{date:[125,8
 const bank=name=>({name,w:170,h:80,font:12,ox:0,oy:0,r:1,pos:{date:[125,8],payee:[25,22],words:[25,34],num:[125,46],note:[25,8]}});
 let tpls=load('tpls',[]);['بنك مصر','البنك التجاري الدولي CIB'].forEach(n=>{if(!tpls.some(t=>t.name===n))tpls.push(bank(n))});
 let cur=0,log=load('log',[]),bg='';
+const misr=()=>({name:'بنك مصر',v:2,w:175,h:82,font:12,ox:0,oy:0,r:1,pos:{date:[14.4,5.6],payee:[42,19.7],words:[65,27],num:[10,33],note:[75,11]}});
+function upgrade(){const i=tpls.findIndex(t=>t.name==='بنك مصر');if(i<0)tpls.push(misr());else if(tpls[i].v!==2)tpls[i]=misr()}
+upgrade();
 function render(){const t=tpls[cur],a=parse($('amount').value,CUR[$('cur').value].d),c=$('cheque');
 const d=$('date').value.split('-').reverse().join('/');
 const val={date:d,payee:$('payee').value,words:a?words(a,$('cur').value,$('lang').value):'',num:a?'# '+a.i.toLocaleString('en-US')+(a.f?'.'+String(a.f).padStart(CUR[$('cur').value].d,'0'):'')+' #':'',note:$('note').value};
 c.style.width=t.w+'mm';c.style.height=t.h+'mm';c.style.fontSize=t.font+'pt';c.style.setProperty('--ox',t.ox+'mm');c.style.setProperty('--oy',t.oy+'mm');
 c.style.backgroundImage=bg?`url(${bg})`:'none';c.innerHTML='';
-for(const k in t.pos){const e=document.createElement('div');e.className='f';e.textContent=val[k];e.style[t.r?'right':'left']=t.pos[k][0]+'mm';e.style.top=t.pos[k][1]+'mm';drag(e,t.pos[k],t.r?-1:1);c.appendChild(e)}
+for(const k in t.pos){const e=document.createElement('div');e.className='f';e.textContent=val[k];
+if(t.v===2&&k==='date'){e.textContent='';e.style.direction='ltr';for(const ch of val.date.replace(/\//g,'')){const b=document.createElement('span');b.textContent=ch;b.style.cssText='display:inline-block;text-align:center;unicode-bidi:normal;width:'+(3.97*t.w/175)+'mm';e.appendChild(b)}}
+if(t.v===2&&k==='words'){e.style.whiteSpace='normal';e.style.width=(92*t.w/175)+'mm';e.style.lineHeight=(8*t.h/82)+'mm'}e.style[t.r?'right':'left']=t.pos[k][0]+'mm';e.style.top=t.pos[k][1]+'mm';drag(e,t.pos[k],t.r?-1:1);c.appendChild(e)}
+c.style.zoom=1;const room=c.parentElement.clientWidth;if(room&&c.offsetWidth>room)c.style.zoom=room/c.offsetWidth;
 $('page').textContent=`@page{size:${t.w}mm ${t.h}mm;margin:0}`}
-function drag(e,p,dir){e.onpointerdown=s=>{e.setPointerCapture(s.pointerId);const x=p[0],y=p[1],mm=96/25.4;
+function drag(e,p,dir){e.onpointerdown=s=>{e.setPointerCapture(s.pointerId);const x=p[0],y=p[1],mm=96/25.4*(+e.parentElement.style.zoom||1);
 e.onpointermove=m=>{p[0]=x+dir*(m.clientX-s.clientX)/mm;p[1]=y+(m.clientY-s.clientY)/mm;e.style[dir<0?'right':'left']=p[0]+'mm';e.style.top=p[1]+'mm'};
 e.onpointerup=()=>{e.onpointermove=null;store('tpls',tpls)}}}
 function fill(){$('tpl').innerHTML='';tpls.forEach((t,i)=>$('tpl').add(new Option(t.name,i)));$('tpl').value=cur;['w','h','font','ox','oy'].forEach(k=>$(k).value=tpls[cur][k]);render()}
 function table(){$('log').innerHTML='';log.forEach(r=>{const tr=$('log').insertRow();r.forEach(v=>tr.insertCell().textContent=v)})}
 ['payee','amount','date','cur','lang','note'].forEach(k=>$(k).oninput=render);
-['w','h','font','ox','oy'].forEach(k=>$(k).oninput=()=>{tpls[cur][k]=+$(k).value;store('tpls',tpls);render()});
+['w','h','font','ox','oy'].forEach(k=>$(k).oninput=()=>{const t=tpls[cur],n=+$(k).value;if((k==='w'||k==='h')){if(n<50)return;const i=k==='w'?0:1;for(const p in t.pos)t.pos[p][i]*=n/t[k]}t[k]=n;store('tpls',tpls);render()});
 $('tpl').onchange=()=>{cur=+$('tpl').value;bg='';fill()};
 $('newTpl').onclick=()=>{const n=prompt('اسم البنك');if(!n)return;tpls.push({...base(),name:n});cur=tpls.length-1;bg='';store('tpls',tpls);fill()};
 $('bg').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{bg=r.result;render()};r.readAsDataURL(f)};
@@ -142,7 +148,7 @@ U.onAuthStateChanged(auth,async user=>{if(!user)return;
 const ref=F.doc(db,'users',user.uid);
 const push=()=>F.setDoc(ref,{tpls:JSON.stringify(tpls),log:JSON.stringify(log)}).catch(()=>alert('لم يتم الحفظ على الإنترنت'));
 try{const snap=await F.getDoc(ref);
-if(snap.exists()){tpls=JSON.parse(snap.data().tpls);log=JSON.parse(snap.data().log);cur=0}else await push();
+if(snap.exists()){tpls=JSON.parse(snap.data().tpls);log=JSON.parse(snap.data().log);cur=0;upgrade()}else await push();
 }catch(x){say('تعذر تحميل بياناتك، أعد تحميل الصفحة');return}
 window.cloud=push;q('login').hidden=true;document.querySelector('main').hidden=false;q('out').hidden=false;fill();table()});
 }catch(x){say('تعذر الاتصال بالإنترنت')}
