@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>طابعة شيكاتي</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Tahoma,Arial,sans-serif;background:#f3f5f4;color:#17201d}
+header{background:#14564a;color:#fff;padding:14px 20px;font-size:20px;font-weight:bold}
+main{max-width:1100px;margin:auto;padding:16px;display:grid;gap:14px}
+section{background:#fff;border-radius:10px;padding:14px}h2{font-size:15px;margin:0 0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+label{font-size:13px;display:grid;gap:4px}input,select{padding:8px;border:1px solid #bbc6c2;border-radius:6px;font:inherit;width:100%}
+button{padding:9px 16px;border:0;border-radius:6px;background:#14564a;color:#fff;font:inherit;cursor:pointer}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.wrap{overflow:auto;direction:ltr}
+#cheque{position:relative;background:#fff center/100% 100% no-repeat;border:1px dashed #777;margin:auto}
+.f{position:absolute;white-space:nowrap;cursor:move;touch-action:none;line-height:1.8;unicode-bidi:plaintext}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{border-bottom:1px solid #ddd;padding:6px;text-align:right}
+p{font-size:13px;margin:8px 0 0}
+@media print{body{background:#fff}header,main>section:not(#preview),#preview>:not(.wrap){display:none!important}
+main{display:block;padding:0;max-width:none}section{padding:0;border-radius:0}.wrap{overflow:visible}
+#cheque{zoom:1!important;border:0;background:none!important;margin:0;left:var(--ox);top:var(--oy)}}
+[hidden]{display:none!important}#login{max-width:320px;margin:12vh auto;display:grid;gap:10px}
+#out{float:left;background:#fff;color:#14564a;padding:4px 12px;font-size:13px}@media print{#login{display:none!important}}
+</style>
+<style id="page"></style>
+</head>
+<body>
+<header>طابعة شيكاتي <button id="out" hidden>خروج</button></header>
+<form id="login"><section><div style="display:grid;gap:10px">
+<label>اسم المستخدم<input id="user" autocomplete="username" required></label>
+<label>كلمة السر<input id="pass" type="password" autocomplete="current-password" required></label>
+<button>دخول</button><p id="msg"></p></div></section></form>
+<main hidden>
+<section><h2>بيانات الشيك</h2><div class="grid">
+<label>المستفيد<input id="payee"></label>
+<label>المبلغ<input id="amount" inputmode="decimal"></label>
+<label>التاريخ (يوم / شهر / سنة)<input id="date" type="hidden"><span style="display:flex;gap:4px;direction:ltr"><input id="dd" inputmode="numeric" maxlength="2" placeholder="يوم"><input id="mm" inputmode="numeric" maxlength="2" placeholder="شهر"><input id="yy" inputmode="numeric" maxlength="4" placeholder="سنة"></span></label>
+<label>العملة<select id="cur"><option value="EGP">جنيه مصري</option><option value="SAR">ريال سعودي</option><option value="JOD">دينار أردني</option><option value="USD">دولار أمريكي</option></select></label>
+<label>لغة التفقيط<select id="lang"><option value="ar">العربية</option><option value="en">English</option><option value="fr">Français</option></select></label>
+<label>عبارة إضافية<input id="note" placeholder="يصرف للمستفيد الأول"></label>
+</div></section>
+
+<section id="preview"><h2>المعاينة (اسحب أي حقل لضبط مكانه)</h2>
+<div class="wrap"><div id="cheque"></div></div>
+<div class="row"><button id="print">طباعة</button><button id="save">حفظ في السجل</button></div>
+<p>تُطبع البيانات فقط على شيكك الأصلي من البنك. في نافذة الطباعة اختر المقياس 100% والهوامش "بدون"، وجرّب أولًا على ورقة عادية.</p></section>
+
+<section><h2>قالب البنك (المقاسات بالمليمتر)</h2><div class="grid">
+<label>القالب<select id="tpl"></select></label>
+<label>عرض الشيك<input id="w" type="number"></label><label>ارتفاع الشيك<input id="h" type="number"></label>
+<label>تنسيق التاريخ على الشيك<select id="df"><option value="dmy">يوم - شهر - سنة</option><option value="mdy">شهر - يوم - سنة</option><option value="ymd">سنة - شهر - يوم</option></select></label>
+<label>حجم الخط (pt)<input id="font" type="number"></label>
+<label>إزاحة أفقية عند الطباعة<input id="ox" type="number" step="0.5"></label>
+<label>إزاحة رأسية عند الطباعة<input id="oy" type="number" step="0.5"></label>
+<label>صورة شيكك (للمعاينة فقط)<input id="bg" type="file" accept="image/*"></label>
+</div><div class="row"><button id="newTpl">قالب جديد</button></div></section>
+
+<section><h2>السجل</h2><div class="wrap" dir="rtl"><table><thead><tr><th>التاريخ</th><th>المستفيد</th><th>المبلغ</th><th>العملة</th></tr></thead><tbody id="log"></tbody></table></div>
+<div class="row"><button id="csv">تصدير CSV</button><button id="imp">استيراد CSV</button><input id="file" type="file" accept=".csv,text/csv,text/comma-separated-values" hidden></div></section>
+</main>
+<script>
+/*WORDS*/
+const AM=['','واحد','اثنان','ثلاثة','أربعة','خمسة','ستة','سبعة','ثمانية','تسعة','عشرة','أحد عشر','اثنا عشر','ثلاثة عشر','أربعة عشر','خمسة عشر','ستة عشر','سبعة عشر','ثمانية عشر','تسعة عشر'];
+const AF=['','واحدة','اثنتان','ثلاث','أربع','خمس','ست','سبع','ثمان','تسع','عشر','إحدى عشرة','اثنتا عشرة','ثلاث عشرة','أربع عشرة','خمس عشرة','ست عشرة','سبع عشرة','ثماني عشرة','تسع عشرة'];
+const AT=['','','عشرون','ثلاثون','أربعون','خمسون','ستون','سبعون','ثمانون','تسعون'];
+const AH=['','مائة','مائتان','ثلاثمائة','أربعمائة','خمسمائة','ستمائة','سبعمائة','ثمانمائة','تسعمائة'];
+function ar3(n,f){const u=f?AF:AM,r=n%100,p=[];if(n>=100)p.push(AH[n/100|0]);
+if(r){if(r<20)p.push(u[r]);else{if(r%10)p.push(u[r%10]);p.push(AT[r/10|0])}}return p.join(' و')}
+const construct=s=>s.replace(/(مائتا|ألفا|مليونا|مليارا)ن$/,'$1');
+function arInt(n,f){const p=[];for(const [v,s,d,pl,acc] of [[1e9,'مليار','ملياران','مليارات','مليارًا'],[1e6,'مليون','مليونان','ملايين','مليونًا'],[1e3,'ألف','ألفان','آلاف','ألفًا']]){
+const g=Math.floor(n/v)%1000;if(!g)continue;const r=g%100;
+p.push(g===1?s:g===2?d:construct(ar3(g))+' '+(r>=3&&r<=10?pl:r>=11?acc:s))}
+if(n%1000)p.push(ar3(n%1000,f));return p.join(' و')||'صفر'}
+function arMoney(n,c,f){const [s,d,pl,acc]=c;if(n===1)return s+(f?' واحدة':' واحد');if(n===2)return d;
+const r=n%100;return construct(arInt(n,f))+' '+(r>=3&&r<=10?pl:r>=11?acc:s)}
+const EN=['','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve','thirteen','fourteen','fifteen','sixteen','seventeen','eighteen','nineteen'];
+const ET=['','','twenty','thirty','forty','fifty','sixty','seventy','eighty','ninety'];
+function en(n){if(!n)return'zero';const t=x=>{const r=x%100,a=[];if(x>=100)a.push(EN[x/100|0]+' hundred');if(r)a.push(r<20?EN[r]:ET[r/10|0]+(r%10?'-'+EN[r%10]:''));return a.join(' ')};
+const p=[];for(const [v,w] of [[1e9,'billion'],[1e6,'million'],[1e3,'thousand'],[1,'']]){const g=Math.floor(n/v)%1000;if(g)p.push((t(g)+' '+w).trim())}return p.join(' ')}
+const FU=['','un','deux','trois','quatre','cinq','six','sept','huit','neuf','dix','onze','douze','treize','quatorze','quinze','seize','dix-sept','dix-huit','dix-neuf'];
+function fr2(r,last){if(r<20)return FU[r];const t=r/10|0,u=r%10;
+if(t===7)return'soixante'+(u===1?' et onze':'-'+FU[10+u]);if(t===8)return u?'quatre-vingt-'+FU[u]:'quatre-vingt'+(last?'s':'');if(t===9)return'quatre-vingt-'+FU[10+u];
+const b=['','','vingt','trente','quarante','cinquante','soixante'][t];return b+(u===1?' et un':u?'-'+FU[u]:'')}
+function fr3(x,last){const h=x/100|0,r=x%100,a=[];if(h)a.push(h===1?'cent':FU[h]+' cent'+(!r&&last?'s':''));if(r)a.push(fr2(r,last));return a.join(' ')}
+function fr(n){if(!n)return'zéro';const p=[];for(const [v,w] of [[1e9,'milliard'],[1e6,'million']]){const g=Math.floor(n/v)%1000;if(g)p.push(fr3(g,true)+' '+w+(g>1?'s':''))}
+const k=Math.floor(n/1e3)%1000;if(k)p.push(k===1?'mille':fr3(k,false)+' mille');if(n%1000)p.push(fr3(n%1000,true));return p.join(' ')}
+const CUR={EGP:{d:2,ar:[['جنيه','جنيهان','جنيهات','جنيهًا'],['قرش','قرشان','قروش','قرشًا']],en:[['Egyptian pound','Egyptian pounds'],['piastre','piastres']],fr:[['livre égyptienne','livres égyptiennes'],['piastre','piastres']]},
+SAR:{d:2,ar:[['ريال','ريالان','ريالات','ريالًا'],['هللة','هللتان','هللات','هللة']],f:1,en:[['Saudi riyal','Saudi riyals'],['halala','halalas']],fr:[['riyal saoudien','riyals saoudiens'],['halala','halalas']]},
+JOD:{d:3,ar:[['دينار','ديناران','دنانير','دينارًا'],['فلس','فلسان','فلوس','فلسًا']],en:[['Jordanian dinar','Jordanian dinars'],['fils','fils']],fr:[['dinar jordanien','dinars jordaniens'],['fils','fils']]},
+USD:{d:2,ar:[['دولار','دولاران','دولارات','دولارًا'],['سنت','سنتان','سنتات','سنتًا']],en:[['US dollar','US dollars'],['cent','cents']],fr:[['dollar américain','dollars américains'],['cent','cents']]}};
+function parse(s,d){s=s.replace(/[٠-٩]/g,x=>'٠١٢٣٤٥٦٧٨٩'.indexOf(x)).replace(/٫/g,'.').replace(/[,٬\s]/g,'');
+const m=s.match(/^(\d{1,12})(?:\.(\d*))?$/);if(!m||(m[2]||'').length>d)return null;const i=+m[1],f=+(m[2]||'').padEnd(d,'0');return i||f?{i,f}:null}
+function words(a,code,lang){const c=CUR[code],p=[];
+if(lang==='ar'){if(a.i)p.push(arMoney(a.i,c.ar[0]));if(a.f)p.push(arMoney(a.f,c.ar[1],c.f));return'فقط '+p.join(' و')+' لا غير'}
+const num=lang==='en'?en:fr;[a.i,a.f].forEach((n,k)=>{if(!n)return;let w=num(n);const unit=c[lang][k][n>1?1:0];
+const de=lang==='fr'&&n%1e6===0?(/^[aeéiou]/i.test(unit)?"d'":'de '):'';if(lang==='fr'&&unit.startsWith('livre'))w=w.replace(/\bun$/,'une');p.push(w+' '+de+unit)});
+return p.join(lang==='en'?' and ':' et ')+(lang==='en'?' only':' seulement')}
+/*END*/
+const $=id=>document.getElementById(id);
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
+const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));window.cloud&&window.cloud()}catch(e){alert('تعذر الحفظ في هذا المتصفح')}};
+const base=()=>({name:'قالب 1',w:170,h:80,font:12,ox:0,oy:0,pos:{date:[125,8],payee:[30,22],words:[15,34],num:[125,46],note:[15,8]}});
+const bank=name=>({name,w:170,h:80,font:12,ox:0,oy:0,r:1,pos:{date:[125,8],payee:[25,22],words:[25,34],num:[125,46],note:[25,8]}});
+let tpls=load('tpls',[]);['بنك مصر','البنك التجاري الدولي CIB'].forEach(n=>{if(!tpls.some(t=>t.name===n))tpls.push(bank(n))});
+let cur=0,log=load('log',[]);
+const misr=()=>({name:'بنك مصر',v:2,w:175,h:82,font:12,ox:0,oy:0,r:1,pos:{date:[14.4,5.6],payee:[42,19.7],words:[65,27],num:[10,33],note:[75,11]}});
+function upgrade(){const i=tpls.findIndex(t=>t.name==='بنك مصر');if(i<0)tpls.push(misr());else if(tpls[i].v!==2)tpls[i]=misr();
+const m=tpls.find(t=>t.name==='بنك مصر'),name='البنك التجاري الدولي CIB',j=tpls.findIndex(t=>t.name===name);if(j>=0&&tpls[j].v===2)return;
+const x=m.w/175,y=m.h/82,c={name,v:2,w:m.w,h:m.h,font:m.font,ox:m.ox,oy:m.oy,df:m.df,r:1,p:3.66,bg:j>=0?tpls[j].bg:'',pos:{}};
+for(const [k,[a,b]] of Object.entries({date:[13.7,5.4],payee:[38,21.8],words:[62,29.3],num:[7.8,34.8],note:[75,13.5]}))c.pos[k]=[a*x,b*y];
+if(j<0)tpls.push(c);else tpls[j]=c}
+upgrade();
+function render(){const t=tpls[cur],a=parse($('amount').value,CUR[$('cur').value].d),c=$('cheque');
+const [Y,M,D]=$('date').value.split('-');const d=Y?({dmy:[D,M,Y],mdy:[M,D,Y],ymd:[Y,M,D]})[t.df||'dmy'].join('/'):'';
+const val={date:d,payee:$('payee').value,words:a?words(a,$('cur').value,$('lang').value):'',num:a?'# '+a.i.toLocaleString('en-US')+(a.f?'.'+String(a.f).padStart(CUR[$('cur').value].d,'0'):'')+' #':'',note:$('note').value};
+c.style.width=t.w+'mm';c.style.height=t.h+'mm';c.style.fontSize=t.font+'pt';c.style.setProperty('--ox',t.ox+'mm');c.style.setProperty('--oy',t.oy+'mm');
+c.style.backgroundImage=t.bg?`url(${t.bg})`:'none';c.innerHTML='';
+for(const k in t.pos){const e=document.createElement('div');e.className='f';e.textContent=val[k];
+if(t.v===2&&k==='date'){e.textContent='';e.style.direction='ltr';for(const ch of val.date.replace(/\//g,'')){const b=document.createElement('span');b.textContent=ch;b.style.cssText='display:inline-block;text-align:center;unicode-bidi:normal;width:'+((t.p||3.97)*t.w/175)+'mm';e.appendChild(b)}}
+if(t.v===2&&k==='words'){e.style.whiteSpace='normal';e.style.width=(92*t.w/175)+'mm';e.style.lineHeight=(8*t.h/82)+'mm'}e.style[t.r?'right':'left']=t.pos[k][0]+'mm';e.style.top=t.pos[k][1]+'mm';drag(e,t.pos[k],t.r?-1:1);c.appendChild(e)}
+c.style.zoom=1;const room=c.parentElement.clientWidth;if(room&&c.offsetWidth>room)c.style.zoom=room/c.offsetWidth;
+$('page').textContent=`@page{size:${t.w}mm ${t.h}mm;margin:0}`}
+function drag(e,p,dir){e.onpointerdown=s=>{e.setPointerCapture(s.pointerId);const x=p[0],y=p[1],mm=96/25.4*(+e.parentElement.style.zoom||1);
+e.onpointermove=m=>{p[0]=x+dir*(m.clientX-s.clientX)/mm;p[1]=y+(m.clientY-s.clientY)/mm;e.style[dir<0?'right':'left']=p[0]+'mm';e.style.top=p[1]+'mm'};
+e.onpointerup=()=>{e.onpointermove=null;store('tpls',tpls)}}}
+function fill(){$('tpl').innerHTML='';tpls.forEach((t,i)=>$('tpl').add(new Option(t.name,i)));$('tpl').value=cur;$('df').value=tpls[cur].df||'dmy';$('bg').value='';['w','h','font','ox','oy'].forEach(k=>$(k).value=tpls[cur][k]);render()}
+function table(){$('log').innerHTML='';log.forEach(r=>{const tr=$('log').insertRow();r.forEach((v,i)=>tr.insertCell().textContent=i?v:v.split('-').reverse().join('/'))})}
+['payee','amount','cur','lang','note'].forEach(k=>$(k).oninput=render);
+['w','h','font','ox','oy'].forEach(k=>$(k).oninput=()=>{const t=tpls[cur],n=+$(k).value;if((k==='w'||k==='h')){if(n<50)return;const i=k==='w'?0:1;for(const p in t.pos)t.pos[p][i]*=n/t[k]}t[k]=n;store('tpls',tpls);render()});
+$('tpl').onchange=()=>{cur=+$('tpl').value;try{localStorage.setItem('cur',cur)}catch(e){}fill()};
+$('df').onchange=()=>{tpls[cur].df=$('df').value;store('tpls',tpls);render()};
+$('newTpl').onclick=()=>{const n=prompt('اسم البنك');if(!n)return;tpls.push({...base(),name:n});cur=tpls.length-1;store('tpls',tpls);fill()};
+$('bg').onchange=e=>{const f=e.target.files[0];if(!f)return;const t=tpls[cur],img=new Image(),url=URL.createObjectURL(f);
+img.onload=()=>{const c=document.createElement('canvas');let w=Math.min(1200,img.width),q=.75,out;
+do{c.width=w;c.height=Math.round(img.height*w/img.width);c.getContext('2d').drawImage(img,0,0,c.width,c.height);out=c.toDataURL('image/jpeg',q);w=Math.round(w*.85);q=Math.max(.5,q-.05)}while(out.length>180000);
+URL.revokeObjectURL(url);if(tpls.reduce((n,x)=>n+(x!==t&&x.bg?x.bg.length:0),out.length)>700000){alert('مساحة صور الشيكات امتلأت');return}
+t.bg=out;store('tpls',tpls);render()};img.onerror=()=>alert('اختر صورة (JPG أو PNG) وليس PDF');img.src=url};
+const ready=()=>{if($('payee').value&&$('date').value&&parse($('amount').value,CUR[$('cur').value].d))return true;alert('أكمل المستفيد والتاريخ ومبلغًا صحيحًا');return false};
+const record=()=>{const r=[$('date').value,$('payee').value,$('amount').value,$('cur').value];if(JSON.stringify(log[0])!==JSON.stringify(r)){log.unshift(r);store('log',log);table()}};
+$('print').onclick=()=>{if(!ready())return;record();window.print()};
+$('save').onclick=()=>{if(ready())record()};
+$('csv').onclick=()=>{const q=v=>'"'+String(v).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';
+const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+[['التاريخ','المستفيد','المبلغ','العملة'],...log].map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'}));a.download='cheques.csv';a.click()};
+function readCsv(text){text=text.replace(/^\ufeff/,'');const first=text.split('\n')[0],sep=[',',';','\t'].sort((a,b)=>first.split(b).length-first.split(a).length)[0];
+const rows=[];let row=[],v='',q=false;for(let i=0;i<text.length;i++){const ch=text[i];
+if(q){if(ch!=='"')v+=ch;else if(text[i+1]==='"'){v+='"';i++}else q=false}else if(ch==='"')q=true;else if(ch===sep){row.push(v);v=''}else if(ch==='\n'){row.push(v);rows.push(row);row=[];v=''}else if(ch!=='\r')v+=ch}
+if(v||row.length){row.push(v);rows.push(row)}return rows}
+function iso(s){let m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/),y,mo,d;if(m)[,y,mo,d]=m;else{m=s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);if(!m)return null;[,d,mo,y]=m}
+const x=new Date(+y,mo-1,+d);return x.getMonth()===mo-1&&x.getDate()===+d?[y,String(mo).padStart(2,'0'),String(d).padStart(2,'0')].join('-'):null}
+function importRows(text){const have=new Set(log.map(r=>JSON.stringify(r)));let added=0,dup=0,bad=0;
+for(const r of readCsv(text).slice(1)){if(!r.some(x=>x.trim()))continue;const [a,b,c,d]=r.map(x=>x.trim().replace(/^'(?=[=+\-@])/,''));const date=iso(a||''),code=(d||'').toUpperCase();
+if(!date||!b||!CUR[code]||!parse(c||'',CUR[code].d)){bad++;continue}const e=[date,b,c,code],k=JSON.stringify(e);if(have.has(k)){dup++;continue}have.add(k);log.push(e);added++}
+log.sort((x,y)=>y[0].localeCompare(x[0]));store('log',log);table();return{added,dup,bad}}
+$('imp').onclick=()=>$('file').click();
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;const n=importRows(await f.text());e.target.value='';alert(`تمت إضافة ${n.added}، مكرر ${n.dup}، غير صالح ${n.bad}`)};
+function setDate(){const y=$('yy').value,m=$('mm').value,d=$('dd').value,n=v=>v.replace(/[٠-٩]/g,x=>'٠١٢٣٤٥٦٧٨٩'.indexOf(x));
+$('date').value=iso(`${n(y)}-${n(m)}-${n(d)}`)||'';render()}
+['dd','mm','yy'].forEach(k=>$(k).oninput=setDate);
+{const t=new Date();$('dd').value=String(t.getDate()).padStart(2,'0');$('mm').value=String(t.getMonth()+1).padStart(2,'0');$('yy').value=t.getFullYear();
+$('date').value=[$('yy').value,$('mm').value,$('dd').value].join('-')}
+cur=Math.min(+load('cur',0),tpls.length-1);fill();table();
+</script>
+<script type="module">
+// إعدادات مشروع Firebase
+const config={apiKey:"AIzaSyDhXDLqpi9WvN5fVAPyrbQm9JAmSB5CMxs",authDomain:"waleed-check-printing.firebaseapp.com",projectId:"waleed-check-printing",appId:"1:757564684343:web:9fe51b267fc13a22aba7b2"};
+const V='https://www.gstatic.com/firebasejs/10.12.2/';
+const q=id=>document.getElementById(id),say=t=>q('msg').textContent=t;
+if(config.apiKey.startsWith('PUT_'))say('لم يتم ربط الموقع بـ Firebase بعد');
+else try{
+const [A,U,F]=await Promise.all(['app','auth','firestore'].map(n=>import(V+'firebase-'+n+'.js')));
+const app=A.initializeApp(config),auth=U.getAuth(app),db=F.getFirestore(app);
+q('login').onsubmit=async e=>{e.preventDefault();say('...');const u=q('user').value.trim();
+try{await U.signInWithEmailAndPassword(auth,u.includes('@')?u:u+'@cheques.local',q('pass').value);say('')}catch(x){say('تعذر الدخول: راجع البيانات والاتصال')}};
+q('out').onclick=async()=>{await U.signOut(auth);localStorage.removeItem('tpls');localStorage.removeItem('log');location.reload()};
+U.onAuthStateChanged(auth,async user=>{if(!user)return;
+const ref=F.doc(db,'users',user.uid);
+const push=()=>F.setDoc(ref,{tpls:JSON.stringify(tpls),log:JSON.stringify(log)}).catch(()=>alert('لم يتم الحفظ على الإنترنت'));
+try{const snap=await F.getDoc(ref);
+if(snap.exists()){tpls=JSON.parse(snap.data().tpls);log=JSON.parse(snap.data().log);upgrade();cur=Math.min(+localStorage.getItem('cur')||0,tpls.length-1)}else await push();
+}catch(x){say('تعذر تحميل بياناتك، أعد تحميل الصفحة');return}
+window.cloud=push;q('login').hidden=true;document.querySelector('main').hidden=false;q('out').hidden=false;fill();table()});
+}catch(x){say('تعذر الاتصال بالإنترنت')}
+</script>
+</body>
+</html>
